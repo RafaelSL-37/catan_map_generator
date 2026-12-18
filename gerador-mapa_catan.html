@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Gerador de Mapa — Settlers of Catan</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; width: 100%; max-width: 100%; }
+  body {
+    margin: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: row;
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #16324a;
+    background: #e8eef2;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    overscroll-behavior: none;
+    overflow: hidden;
+  }
+
+  /* ---------- Menu (coluna à esquerda) ---------- */
+  .sidebar {
+    flex: 0 0 auto;
+    width: clamp(220px, 20vw, 270px);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 14px 12px;
+    background: #f6f9fb;
+    border-right: 1px solid #cfd9e0;
+    overflow-y: auto;
+    min-width: 0;
+  }
+  .brand { margin: 0; font-size: 1.05rem; line-height: 1.2; font-weight: 700; }
+  .brand small { display: block; margin-top: 2px; font-size: 0.8rem; font-weight: 400; color: #3d5568; }
+  .group { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+  .label {
+    padding: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #3d5568;
+  }
+  .seg { display: flex; flex-direction: column; gap: 6px; }
+  .seg label { position: relative; display: block; cursor: pointer; }
+  .seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .seg span {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid #b7c3cc;
+    border-radius: 6px;
+    background: #fff;
+    font-size: 0.92rem;
+    line-height: 1.2;
+    font-weight: 600;
+  }
+  .seg small { font-size: 0.75rem; font-weight: 400; color: #5b7183; }
+  .seg input:checked + span { background: #1e6b99; border-color: #1e6b99; color: #fff; }
+  .seg input:checked + span small { color: #d6e8f3; }
+  .seg input:focus-visible + span { outline: 2px solid #16324a; outline-offset: 2px; }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid #b7c3cc;
+    border-radius: 6px;
+    background: #fff;
+    font-size: 0.92rem;
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .choice input { width: 18px; height: 18px; margin: 0; flex: none; }
+
+  .actions { display: flex; flex-direction: column; gap: 6px; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    font-size: 0.95rem;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid #b7c3cc;
+    border-radius: 6px;
+    background: #fff;
+    color: #16324a;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+  #btn-generate { background: #16324a; border-color: #16324a; color: #fff; }
+  button:disabled { opacity: 0.45; }
+  button:focus-visible { outline: 2px solid #16324a; outline-offset: 2px; }
+  #status {
+    margin: auto 0 0;
+    font-size: 0.85rem;
+    font-style: italic;
+    color: #3d5568;
+    overflow-wrap: anywhere;
+  }
+
+  /* ---------- Mapa (à direita) ---------- */
+  .stage {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    margin: 10px;
+    background: #f0e6c8;
+    overflow: hidden;
+    touch-action: none;
+  }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  .zoom-controls {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .zoom-controls button {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 1.25rem;
+    line-height: 1;
+  }
+
+  /* ---------- Celular deitado / telas baixas: menu mais compacto ---------- */
+  @media (max-height: 520px) and (orientation: landscape) {
+    .sidebar { gap: 8px; padding: 8px; }
+    .brand small { display: none; }
+    .group { gap: 4px; }
+    .seg { flex-direction: row; gap: 4px; }
+    .seg label { flex: 1 1 0; min-width: 0; }
+    .seg span { min-height: 40px; padding: 4px 6px; font-size: 0.85rem; }
+    .seg small { font-size: 0.68rem; }
+    .choice, button { min-height: 38px; padding-top: 4px; padding-bottom: 4px; font-size: 0.85rem; }
+    .actions { flex-direction: row; gap: 4px; }
+    .actions button { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+    #status { font-size: 0.75rem; }
+    .stage { margin: 6px; }
+  }
+
+  /* ---------- Celular em pé: o mapa precisa da largura toda, então o menu vira um header compacto ---------- */
+  @media (max-width: 719px) and (orientation: portrait) {
+    body { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+    .sidebar {
+      width: 100%;
+      flex: none;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 8px 10px;
+      border-right: 0;
+      border-bottom: 1px solid #cfd9e0;
+      overflow: visible;
+    }
+    .brand { display: none; }
+    .group, .actions, .choice, #status { grid-column: 1 / -1; }
+    .label {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+    .seg { flex-direction: row; gap: 6px; }
+    .seg label { flex: 1 1 0; min-width: 0; }
+    .seg span { min-height: 44px; padding: 4px 8px; }
+    .actions { flex-direction: row; }
+    .actions button { flex: 1 1 0; min-width: 0; }
+    .choice { min-height: 40px; }
+    #status { margin: 0; font-size: 0.8rem; }
+    .stage { flex: 1 0 360px; margin: 8px; }
+  }
+</style>
+</head>
+<body>
+  <aside class="sidebar" aria-label="Opções do mapa">
+    <h1 class="brand">Gerador de Mapa<small>Settlers of Catan</small></h1>
+    <fieldset class="group">
+      <legend class="label">Versão do tabuleiro</legend>
+      <div class="seg">
+        <label><input type="radio" name="mode" value="base" checked><span>Jogo Base<small>3–4 jogadores</small></span></label>
+        <label><input type="radio" name="mode" value="expansion"><span>Expansão<small>5–6 jogadores</small></span></label>
+      </div>
+    </fieldset>
+    <label class="choice"><input type="checkbox" id="fix-deserts"> <span id="fix-deserts-label">Fixar deserto no centro</span></label>
+    <fieldset class="group">
+      <legend class="label">Números</legend>
+      <div class="seg">
+        <label><input type="radio" name="numbers" value="balanced" checked><span>Balanceada</span></label>
+        <label><input type="radio" name="numbers" value="random"><span>Aleatória</span></label>
+      </div>
+    </fieldset>
+    <div class="actions">
+      <button type="button" id="btn-generate">Gerar Novos Terrenos</button>
+      <button type="button" id="btn-reveal">Revelar Números</button>
+    </div>
+    <p id="status" aria-live="polite"></p>
+  </aside>
+  <main class="stage">
+    <canvas id="board"></canvas>
+    <div class="zoom-controls">
+      <button type="button" id="zoom-in" aria-label="Aproximar">+</button>
+      <button type="button" id="zoom-out" aria-label="Afastar">−</button>
+      <button type="button" id="zoom-reset" aria-label="Centralizar">1×</button>
+    </div>
+  </main>
+<script>
+const FONT = '"Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+const TERRAIN = {
+  Floresta: ["#2E7D32", "#FFFFFF"],
+  Pasto: ["#81C784", "#1B5E20"],
+  Campo: ["#FBC02D", "#3E2723"],
+  Colina: ["#C65D2E", "#FFFFFF"],
+  Montanha: ["#78909C", "#FFFFFF"],
+  Deserto: ["#E6D5A9", "#5D4037"],
+};
+const PORT = {
+  "3:1": ["#F5F5F5", "#212121", "3:1"],
+  "Madeira 2:1": ["#2E7D32", "#FFFFFF", "2:1"],
+  "Lã 2:1": ["#81C784", "#1B5E20", "2:1"],
+  "Trigo 2:1": ["#FBC02D", "#3E2723", "2:1"],
+  "Tijolo 2:1": ["#C65D2E", "#FFFFFF", "2:1"],
+  "Minério 2:1": ["#78909C", "#FFFFFF", "2:1"],
+};
+
+const state = {
+  mode: "base",
+  numberMode: "balanced",
+  fixDeserts: false,
+  numbersRevealed: false,
+  strict: true,
+  land: [],
+  sea: [],
+  ports: [],
+  terrains: new Map(),
+  numbers: new Map(),
+};
+
+function key(q, r) { return q + "," + r; }
+
+function shuffle(items) {
+  const arr = items.slice();
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
+}
+
+function loadLayout() {
+  adjCache = null;
+  if (state.mode === "base") {
+    const land = [];
+    for (let q = -2; q <= 2; q++) {
+      for (let r = -2; r <= 2; r++) {
+        if (q + r >= -2 && q + r <= 2) land.push([q, r]);
+      }
+    }
+    state.land = land;
+    state.sea = [
+      [0, -3], [1, -3], [2, -3], [3, -3],
+      [-1, -2], [3, -2],
+      [-2, -1], [3, -1],
+      [-3, 0], [3, 0],
+      [-3, 1], [2, 1],
+      [-3, 2], [1, 2],
+      [-3, 3], [-2, 3], [-1, 3], [0, 3],
+    ];
+    state.ports = [
+      [1, -3, "3:1"],
+      [3, -3, "Trigo 2:1"],
+      [3, -1, "Minério 2:1"],
+      [2, 1, "3:1"],
+      [0, 3, "Lã 2:1"],
+      [-2, 3, "3:1"],
+      [-3, 2, "3:1"],
+      [-3, 0, "Madeira 2:1"],
+      [-1, -2, "Tijolo 2:1"],
+    ];
+  } else {
+    state.land = [
+      [1, -3], [2, -3], [3, -3],
+      [0, -2], [1, -2], [2, -2], [3, -2],
+      [-1, -1], [0, -1], [1, -1], [2, -1], [3, -1],
+      [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0],
+      [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1],
+      [-2, 2], [-1, 2], [0, 2], [1, 2],
+      [-2, 3], [-1, 3], [0, 3],
+    ];
+    state.sea = [
+      [1, -4], [2, -4], [3, -4], [4, -4],
+      [0, -3], [4, -3],
+      [-1, -2], [4, -2],
+      [-2, -1], [4, -1],
+      [-3, 0], [4, 0],
+      [-3, 1], [3, 1],
+      [-3, 2], [2, 2],
+      [-3, 3], [1, 3],
+      [-3, 4], [-2, 4], [-1, 4], [0, 4],
+    ];
+    state.ports = [
+      [1, -4, "3:1"],
+      [3, -4, "Lã 2:1"],
+      [4, -3, "3:1"],
+      [4, 0, "3:1"],
+      [2, 2, "Tijolo 2:1"],
+      [1, 3, "Lã 2:1"],
+      [-1, 4, "Madeira 2:1"],
+      [-3, 4, "3:1"],
+      [-2, -1, "Minério 2:1"],
+      [-3, 1, "3:1"],
+      [-3, 2, "Trigo 2:1"],
+    ];
+  }
+}
+
+function buildPools() {
+  if (state.mode === "base") {
+    return {
+      terrains: ["Floresta", "Floresta", "Floresta", "Floresta", "Pasto", "Pasto", "Pasto", "Pasto", "Campo", "Campo", "Campo", "Campo", "Colina", "Colina", "Colina", "Montanha", "Montanha", "Montanha", "Deserto"],
+      numbers: [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
+    };
+  }
+  return {
+    terrains: ["Floresta", "Floresta", "Floresta", "Floresta", "Floresta", "Floresta", "Pasto", "Pasto", "Pasto", "Pasto", "Pasto", "Pasto", "Campo", "Campo", "Campo", "Campo", "Campo", "Campo", "Colina", "Colina", "Colina", "Colina", "Colina", "Montanha", "Montanha", "Montanha", "Montanha", "Montanha", "Deserto", "Deserto"],
+    numbers: [2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12],
+  };
+}
+
+// Vizinhos calculados uma vez por layout (antes eram recalculados a cada chamada).
+let adjCache = null;
+
+function adjacentLand(q, r) {
+  if (!adjCache) {
+    const land = new Set(state.land.map(([lq, lr]) => key(lq, lr)));
+    adjCache = new Map();
+    for (const [lq, lr] of state.land) {
+      const found = [];
+      for (const [dq, dr] of DIRS) {
+        if (land.has(key(lq + dq, lr + dr))) found.push([lq + dq, lr + dr]);
+      }
+      adjCache.set(key(lq, lr), found);
+    }
+  }
+  return adjCache.get(key(q, r)) || [];
+}
+
+const PIPS = { 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1 };
+
+// Regras da distribuição balanceada
+// SPREAD_LIMIT: diferença máxima (em pips por hexágono) entre o melhor e o pior recurso.
+//   Menor = mais justo, mas o gerador precisa de mais tentativas. Pode ajustar à vontade.
+// MIN_ATTEMPTS / MAX_ATTEMPTS: tenta no mínimo MIN (para escolher o mais "espalhado" entre os válidos)
+//   e continua até achar um mapa válido, no máximo MAX.
+const SPREAD_LIMIT = { base: 0.6, expansion: 0.5 };
+const MIN_ATTEMPTS = 40;
+const MAX_ATTEMPTS = 400;
+
+function numberTouches(assigned, q, r, number) {
+  for (const [aq, ar] of adjacentLand(q, r)) {
+    const other = assigned.get(key(aq, ar));
+    if (other == null) continue;
+    if ((number === 6 || number === 8) && (other === 6 || other === 8)) return true;
+    if (other === number) return true;
+    if ((number === 2 && other === 12) || (number === 12 && other === 2)) return true;
+  }
+  return false;
+}
+
+function neighborPips(assigned, q, r) {
+  let total = 0;
+  for (const [aq, ar] of adjacentLand(q, r)) {
+    const other = assigned.get(key(aq, ar));
+    if (other != null) total += PIPS[other];
+  }
+  return total;
+}
+
+function placeBalancedOnce(terrains, numbers, noRed) {
+  const assigned = new Map();
+  for (const [q, r] of state.land) assigned.set(key(q, r), null);
+  const open = state.land.filter(([q, r]) => terrains.get(key(q, r)) !== "Deserto");
+  const pipSum = {};
+  const pipCount = {};
+  for (const [q, r] of open) {
+    const terrain = terrains.get(key(q, r));
+    pipSum[terrain] = 0;
+    pipCount[terrain] = (pipCount[terrain] || 0) + 1;
+  }
+  const tokens = shuffle(numbers);
+  tokens.sort((a, b) => PIPS[b] - PIPS[a]);
+  for (const token of tokens) {
+    const empty = open.filter(([q, r]) => assigned.get(key(q, r)) == null);
+    const legal = empty.filter(([q, r]) => !numberTouches(assigned, q, r, token));
+    let pool = legal.length ? legal : empty;
+    // Se sobra um recurso sem vermelha (jogo base: 4 fichas para 5 recursos), 6 e 8 não vão nele.
+    if (noRed && (token === 6 || token === 8)) {
+      const allowed = pool.filter(([q, r]) => terrains.get(key(q, r)) !== noRed);
+      if (allowed.length) pool = allowed;
+    }
+    let best = pool[0];
+    let bestScore = Infinity;
+    for (const [q, r] of pool) {
+      const terrain = terrains.get(key(q, r));
+      const score = (pipSum[terrain] / pipCount[terrain]) * 8
+        + neighborPips(assigned, q, r)
+        + Math.random() * 0.35;
+      if (score < bestScore) {
+        bestScore = score;
+        best = [q, r];
+      }
+    }
+    assigned.set(key(best[0], best[1]), token);
+    pipSum[terrains.get(key(best[0], best[1]))] += PIPS[token];
+  }
+  return assigned;
+}
+
+function scoreAssignment(terrains, assigned, redTarget) {
+  let hard = 0;
+  let cluster = 0;
+  const seen = new Set();
+  for (const [q, r] of state.land) {
+    const left = assigned.get(key(q, r));
+    if (left == null) continue;
+    for (const [nq, nr] of adjacentLand(q, r)) {
+      const edge = [key(q, r), key(nq, nr)].sort().join("|");
+      if (seen.has(edge)) continue;
+      seen.add(edge);
+      const right = assigned.get(key(nq, nr));
+      if (right == null) continue;
+      if ((left === 6 || left === 8) && (right === 6 || right === 8)) hard += 1000;
+      if (left === right) hard += 400;
+      if ((left === 2 && right === 12) || (left === 12 && right === 2)) hard += 250;
+      if (PIPS[left] >= 4 && PIPS[right] >= 4) cluster += PIPS[left] * PIPS[right];
+    }
+  }
+  const sum = {};
+  const count = {};
+  for (const [q, r] of state.land) {
+    const number = assigned.get(key(q, r));
+    if (number == null) continue;
+    const terrain = terrains.get(key(q, r));
+    sum[terrain] = (sum[terrain] || 0) + PIPS[number];
+    count[terrain] = (count[terrain] || 0) + 1;
+  }
+  const averages = Object.keys(sum).map((terrain) => sum[terrain] / count[terrain]);
+  const mean = averages.reduce((total, value) => total + value, 0) / averages.length;
+  let balance = 0;
+  for (const average of averages) balance += (average - mean) ** 2;
+  const spread = Math.max(...averages) - Math.min(...averages);
+  const redTerrains = new Set();
+  for (const [q, r] of state.land) {
+    const number = assigned.get(key(q, r));
+    if (number === 6 || number === 8) redTerrains.add(terrains.get(key(q, r)));
+  }
+  const redGap = Math.max(0, redTarget - redTerrains.size);
+  return { score: balance * 40 + cluster, hard, spread, redGap };
+}
+
+function assignNumbers(terrains, numbers) {
+  const limit = SPREAD_LIMIT[state.mode];
+  const types = [...new Set(state.land.map(([q, r]) => terrains.get(key(q, r))).filter((t) => t !== "Deserto"))];
+  const reds = numbers.filter((n) => n === 6 || n === 8).length;
+  // Cada recurso precisa de ao menos uma vermelha; se faltar ficha (jogo base), o alvo é o máximo possível.
+  const redTarget = Math.min(types.length, reds);
+  // Quem fica sem vermelha no jogo base é sorteado entre todos os recursos (rodízio justo).
+  const noRed = reds < types.length ? types[Math.floor(Math.random() * types.length)] : null;
+
+  let best = null;
+  let bestRated = null;
+  let bestValid = false;
+  const isValid = (rated) => rated.hard === 0 && rated.redGap === 0 && rated.spread <= limit;
+  // Válidos primeiro; depois quem estoura menos a tolerância; empate decidido pelo score (espalha as fichas fortes).
+  const better = (a, b) => {
+    if (!b) return true;
+    if (a.hard !== b.hard) return a.hard < b.hard;
+    if (a.redGap !== b.redGap) return a.redGap < b.redGap;
+    const overA = Math.max(0, a.spread - limit);
+    const overB = Math.max(0, b.spread - limit);
+    if (overA !== overB) return overA < overB;
+    return a.score < b.score;
+  };
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    if (attempt >= MIN_ATTEMPTS && bestValid) break;
+    const assigned = placeBalancedOnce(terrains, numbers, noRed);
+    const rated = scoreAssignment(terrains, assigned, redTarget);
+    if (better(rated, bestRated)) {
+      best = assigned;
+      bestRated = rated;
+      bestValid = isValid(rated);
+    }
+  }
+  return { assigned: best, strict: bestValid };
+}
+
+function assignNumbersRandom(terrains, numbers) {
+  const assigned = new Map();
+  for (const [q, r] of state.land) assigned.set(key(q, r), null);
+  const spots = shuffle(state.land.filter(([q, r]) => terrains.get(key(q, r)) !== "Deserto"));
+  const tokens = shuffle(numbers);
+  for (let i = 0; i < spots.length && i < tokens.length; i++) {
+    assigned.set(key(spots[i][0], spots[i][1]), tokens[i]);
+  }
+  return assigned;
+}
+
+function fixedDesertSpots() {
+  if (!state.fixDeserts) return [];
+  return state.mode === "base" ? [[0, 0]] : [[0, -1], [1, 1]];
+}
+
+function placeTerrains(pool) {
+  const terrains = new Map();
+  const fixed = new Set(fixedDesertSpots().map(([q, r]) => key(q, r)));
+  if (!fixed.size) {
+    const shuffled = shuffle(pool);
+    state.land.forEach(([q, r], i) => terrains.set(key(q, r), shuffled[i]));
+    return terrains;
+  }
+  const rest = shuffle(pool.filter((terrain) => terrain !== "Deserto"));
+  let index = 0;
+  for (const [q, r] of state.land) {
+    if (fixed.has(key(q, r))) terrains.set(key(q, r), "Deserto");
+    else terrains.set(key(q, r), rest[index++]);
+  }
+  return terrains;
+}
+
+function modeLabel() {
+  return state.mode === "base" ? "Jogo Base" : "Expansão 5–6 Jogadores";
+}
+
+function numberRuleText() {
+  if (state.numberMode === "random") return "distribuição aleatória";
+  return state.strict ? "distribuição balanceada" : "distribuição balanceada (regra relaxada)";
+}
+
+function setStatus(text) {
+  document.getElementById("status").textContent = text;
+}
+
+function syncRevealButton() {
+  const button = document.getElementById("btn-reveal");
+  button.disabled = false;
+  button.textContent = state.numbersRevealed ? "Ocultar Números" : "Revelar Números";
+}
+
+function syncDesertLabel() {
+  document.getElementById("fix-deserts-label").textContent = state.mode === "base"
+    ? "Fixar deserto no centro"
+    : "Fixar desertos simétricos";
+}
+
+function dealNumbers() {
+  const pools = buildPools();
+  if (state.numberMode === "random") {
+    state.numbers = assignNumbersRandom(state.terrains, pools.numbers);
+    state.strict = true;
+  } else {
+    const placed = assignNumbers(state.terrains, pools.numbers);
+    state.numbers = placed.assigned;
+    state.strict = placed.strict;
+  }
+  state.numbersRevealed = false;
+  syncRevealButton();
+}
+
+function generateMap() {
+  loadLayout();
+  resetView();
+  const pools = buildPools();
+  state.terrains = placeTerrains(pools.terrains);
+  dealNumbers();
+  setStatus(modeLabel() + " | Terrenos sorteados (" + numberRuleText() + ") — ocultos.");
+  draw();
+}
+
+function revealNumbers() {
+  state.numbersRevealed = true;
+  syncRevealButton();
+  const detail = state.numberMode === "random" ? "distribuição aleatória" : "distribuição balanceada";
+  setStatus(modeLabel() + " | Números revelados (" + detail + ").");
+  draw();
+}
+
+function hideNumbers() {
+  state.numbersRevealed = false;
+  syncRevealButton();
+  setStatus(modeLabel() + " | Números ocultos.");
+  draw();
+}
+
+function toggleNumbers() {
+  if (state.numbersRevealed) hideNumbers();
+  else revealNumbers();
+}
+
+function measure(radius) {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const [q, r] of state.sea.concat(state.land)) {
+    const x = radius * Math.sqrt(3) * (q + r / 2);
+    const y = radius * 1.5 * r;
+    const halfW = radius * Math.sqrt(3) / 2;
+    const halfH = radius;
+    minX = Math.min(minX, x - halfW);
+    maxX = Math.max(maxX, x + halfW);
+    minY = Math.min(minY, y - halfH);
+    maxY = Math.max(maxY, y + halfH);
+  }
+  return { minX, minY, width: maxX - minX, height: maxY - minY };
+}
+
+function traceHex(ctx, x, y, radius) {
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const angle = Math.PI / 180 * (60 * i - 30);
+    const px = x + radius * Math.cos(angle);
+    const py = y + radius * Math.sin(angle);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+function fitFont(ctx, text, px, maxWidth) {
+  let size = px;
+  ctx.font = "bold " + size + "px " + FONT;
+  while (size > 6 && ctx.measureText(text).width > maxWidth) {
+    size -= 0.5;
+    ctx.font = "bold " + size + "px " + FONT;
+  }
+}
+
+const view = { scale: 1, panX: 0, panY: 0 };
+
+function resetView() {
+  view.scale = 1;
+  view.panX = 0;
+  view.panY = 0;
+}
+
+function fitBoard(width, height) {
+  const unit = measure(1);
+  const pad = Math.max(10, Math.min(width, height) * 0.025);
+  const radius = Math.min((width - pad * 2) / unit.width, (height - pad * 2) / unit.height);
+  const boardW = radius * unit.width;
+  const boardH = radius * unit.height;
+  const originX = (width - boardW) / 2 - radius * unit.minX;
+  const originY = (height - boardH) / 2 - radius * unit.minY;
+  const reachX = radius * 0.97 * Math.sqrt(3) / 2;
+  const reachY = radius * 0.97;
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const [q, r] of state.sea) {
+    const x = originX + radius * Math.sqrt(3) * (q + r / 2);
+    const y = originY + radius * 1.5 * r;
+    left = Math.min(left, x - reachX);
+    right = Math.max(right, x + reachX);
+    top = Math.min(top, y - reachY);
+    bottom = Math.max(bottom, y + reachY);
+  }
+  return { radius, originX, originY, left, right, top, bottom };
+}
+
+function clampPan(width, height, edges) {
+  const minPanX = (width / 2 - edges.right) * view.scale;
+  const maxPanX = (width / 2 - edges.left) * view.scale;
+  const minPanY = (height / 2 - edges.bottom) * view.scale;
+  const maxPanY = (height / 2 - edges.top) * view.scale;
+  view.panX = Math.min(maxPanX, Math.max(minPanX, view.panX));
+  view.panY = Math.min(maxPanY, Math.max(minPanY, view.panY));
+}
+
+function zoomAt(cssX, cssY, factor, width, height) {
+  const next = Math.min(6, Math.max(1, view.scale * factor));
+  const worldX = (cssX - width / 2 - view.panX) / view.scale + width / 2;
+  const worldY = (cssY - height / 2 - view.panY) / view.scale + height / 2;
+  view.scale = next;
+  view.panX = cssX - width / 2 - (worldX - width / 2) * view.scale;
+  view.panY = cssY - height / 2 - (worldY - height / 2) * view.scale;
+  if (view.scale === 1) {
+    view.panX = 0;
+    view.panY = 0;
+  }
+  if (state.sea.length) clampPan(width, height, fitBoard(width, height));
+}
+
+function paint(ctx, width, height) {
+  ctx.fillStyle = "#F0E6C8";
+  ctx.fillRect(0, 0, width, height);
+  const board = fitBoard(width, height);
+  clampPan(width, height, board);
+  ctx.save();
+  ctx.translate(width / 2 + view.panX, height / 2 + view.panY);
+  ctx.scale(view.scale, view.scale);
+  ctx.translate(-width / 2, -height / 2);
+  ctx.lineJoin = "round";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  const radius = board.radius;
+  const originX = board.originX;
+  const originY = board.originY;
+  const scale = radius / 38;
+
+  function center(q, r) {
+    return [
+      originX + radius * Math.sqrt(3) * (q + r / 2),
+      originY + radius * 1.5 * r,
+    ];
+  }
+
+  for (const [q, r] of state.sea) {
+    const [x, y] = center(q, r);
+    traceHex(ctx, x, y, radius * 0.97);
+    ctx.fillStyle = "#155A8A";
+    ctx.strokeStyle = "#2B7BB9";
+    ctx.lineWidth = Math.max(1, 1.5 * scale);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  for (const [q, r, name] of state.ports) {
+    const [x, y] = center(q, r);
+    const style = PORT[name] || ["#FFFFFF", "#000000", "3:1"];
+    const bw = radius * (44 / 38);
+    const bh = radius * (30 / 38);
+    ctx.beginPath();
+    ctx.ellipse(x, y, bw / 2, bh / 2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = style[0];
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = style[1];
+    fitFont(ctx, name.split(" ")[0], 8 * scale, bw * 0.88);
+    ctx.fillText(name.split(" ")[0], x, y - bh * (4 / 30));
+    fitFont(ctx, style[2], 7 * scale, bw * 0.88);
+    ctx.fillText(style[2], x, y + bh * (7 / 30));
+  }
+
+  for (const [q, r] of state.land) {
+    const [x, y] = center(q, r);
+    const terrain = state.terrains.get(key(q, r)) || "Deserto";
+    const colors = TERRAIN[terrain];
+    traceHex(ctx, x, y, radius * 0.96);
+    ctx.fillStyle = colors[0];
+    ctx.strokeStyle = "#FFF8E1";
+    ctx.lineWidth = Math.max(1, 2 * scale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = colors[1];
+    const maxText = radius * Math.sqrt(3) * 0.78;
+
+    if (state.numbersRevealed) {
+      fitFont(ctx, terrain, 8 * scale, maxText);
+      ctx.fillText(terrain, x, y - 14 * scale);
+      const num = state.numbers.get(key(q, r));
+      if (num != null) {
+        const token = 14 * scale;
+        ctx.beginPath();
+        ctx.arc(x, y + 4 * scale, token, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFDF5";
+        ctx.strokeStyle = "#4E342E";
+        ctx.lineWidth = Math.max(1, 1.5 * scale);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = (num === 6 || num === 8) ? "#C62828" : "#212121";
+        fitFont(ctx, String(num), 10 * scale, token * 1.6);
+        ctx.fillText(String(num), x, y + 2 * scale);
+        const dots = "•".repeat(6 - Math.abs(7 - num));
+        fitFont(ctx, dots, 6 * scale, token * 1.7);
+        ctx.fillText(dots, x, y + 11 * scale);
+      } else {
+        fitFont(ctx, "LADRÃO", 7 * scale, maxText);
+        ctx.fillStyle = colors[1];
+        ctx.fillText("LADRÃO", x, y + 8 * scale);
+      }
+    } else {
+      fitFont(ctx, terrain, 9 * scale, maxText);
+      ctx.fillText(terrain, x, y);
+    }
+  }
+  ctx.restore();
+}
+
+function bindMapGestures(canvas) {
+  const pointers = new Map();
+
+  function point(event) {
+    const rect = canvas.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    pointers.set(event.pointerId, point(event));
+    canvas.classList.add("dragging");
+    try { canvas.setPointerCapture(event.pointerId); } catch (error) { /* synthetic events */ }
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    const current = point(event);
+    const ids = [...pointers.keys()];
+    if (ids.length >= 2) {
+      const otherId = ids.find((id) => id !== event.pointerId);
+      const previous = pointers.get(event.pointerId);
+      const other = pointers.get(otherId);
+      const oldDistance = Math.hypot(previous.x - other.x, previous.y - other.y);
+      const newDistance = Math.hypot(current.x - other.x, current.y - other.y);
+      const midX = (current.x + other.x) / 2;
+      const midY = (current.y + other.y) / 2;
+      const oldMidX = (previous.x + other.x) / 2;
+      const oldMidY = (previous.y + other.y) / 2;
+      view.panX += midX - oldMidX;
+      view.panY += midY - oldMidY;
+      if (oldDistance > 8 && newDistance > 8) {
+        zoomAt(midX, midY, newDistance / oldDistance, canvas.clientWidth, canvas.clientHeight);
+      }
+    } else {
+      const previous = pointers.get(event.pointerId);
+      view.panX += current.x - previous.x;
+      view.panY += current.y - previous.y;
+    }
+    pointers.set(event.pointerId, current);
+    draw();
+  });
+
+  function endPointer(event) {
+    pointers.delete(event.pointerId);
+    if (!pointers.size) canvas.classList.remove("dragging");
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+
+  canvas.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const cursor = point(event);
+    zoomAt(cursor.x, cursor.y, Math.exp(-event.deltaY * 0.0015), canvas.clientWidth, canvas.clientHeight);
+    draw();
+  }, { passive: false });
+
+  canvas.addEventListener("dblclick", (event) => {
+    event.preventDefault();
+    resetView();
+    draw();
+  });
+
+  document.getElementById("zoom-in").addEventListener("click", () => {
+    zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.25, canvas.clientWidth, canvas.clientHeight);
+    draw();
+  });
+  document.getElementById("zoom-out").addEventListener("click", () => {
+    zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 0.8, canvas.clientWidth, canvas.clientHeight);
+    draw();
+  });
+  document.getElementById("zoom-reset").addEventListener("click", () => {
+    resetView();
+    draw();
+  });
+}
+
+function draw() {
+  const canvas = document.getElementById("board");
+  if (!canvas) return;
+  const cssW = canvas.clientWidth;
+  const cssH = canvas.clientHeight;
+  if (cssW < 2 || cssH < 2) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(ctx, cssW, cssH);
+}
+
+function init() {
+  document.getElementById("btn-generate").addEventListener("click", generateMap);
+  document.getElementById("btn-reveal").addEventListener("click", toggleNumbers);
+  document.getElementById("fix-deserts").addEventListener("change", (event) => {
+    state.fixDeserts = event.target.checked;
+    generateMap();
+  });
+  document.querySelectorAll('input[name="mode"]').forEach((input) => {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      state.mode = input.value;
+      syncDesertLabel();
+      generateMap();
+    });
+  });
+  document.querySelectorAll('input[name="numbers"]').forEach((input) => {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      state.numberMode = input.value;
+      dealNumbers();
+      setStatus(modeLabel() + " | Números sorteados (" + numberRuleText() + ") — ocultos.");
+      draw();
+    });
+  });
+  bindMapGestures(document.getElementById("board"));
+  new ResizeObserver(() => draw()).observe(document.querySelector(".stage"));
+  syncDesertLabel();
+  generateMap();
+}
+
+if (typeof document !== "undefined") init();
+</script>
+</body>
+</html>
